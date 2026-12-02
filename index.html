@@ -14,7 +14,7 @@
     font-family: Arial, sans-serif;
     background: #f0f3f5;
     margin: 0;
-    padding: 20px;
+    padding: 18px;
     color: #263238;
   }
 
@@ -23,7 +23,7 @@
     margin: auto;
     background: white;
     border-radius: 14px;
-    padding: 25px;
+    padding: 20px;
     text-align: center;
     box-shadow: 0 4px 20px #00000012;
   }
@@ -31,29 +31,30 @@
   h1 {
     font-size: 23px;
     color: #176b45;
+    margin: 5px 0 10px;
   }
 
   .subtitulo {
     color: #68747c;
     font-size: 14px;
-    margin-bottom: 20px;
+    margin-bottom: 18px;
   }
 
   video, canvas {
     width: 100%;
-    max-width: 480px;
+    max-width: 440px;
     border-radius: 10px;
     background: #222;
   }
 
-  video { min-height: 200px; }
+  video { min-height: 180px; }
 
   .botoes {
     display: flex;
     justify-content: center;
     flex-wrap: wrap;
     gap: 10px;
-    margin-top: 20px;
+    margin-top: 18px;
   }
 
   button {
@@ -71,10 +72,12 @@
     cursor: default;
   }
 
-  .secundario { background: #68747c; }
+  .secundario {
+    background: #68747c;
+  }
 
   #status {
-    margin-top: 20px;
+    margin-top: 16px;
     font-size: 14px;
   }
 </style>
@@ -96,7 +99,7 @@
 
   <div class="botoes">
 
-    <button id="ativar" onclick="ativarCamera()">
+    <button id="ativar" onclick="ativarCamera()" hidden>
       Ativar câmera
     </button>
 
@@ -109,16 +112,17 @@
     </button>
 
     <button id="confirmar" onclick="confirmarFoto()" hidden>
-      Confirmar fotografia
+      Confirmar e inserir
     </button>
 
-    <button class="secundario" onclick="cancelar()">
+    <button id="cancelar" class="secundario"
+            onclick="cancelar()">
       Cancelar
     </button>
 
   </div>
 
-  <div id="status">Aguardando ativação da câmera.</div>
+  <div id="status">Iniciando câmera...</div>
 
 </div>
 
@@ -132,6 +136,7 @@
   const capturar = document.getElementById('capturar');
   const refazer = document.getElementById('refazer');
   const confirmar = document.getElementById('confirmar');
+  const cancelarBotao = document.getElementById('cancelar');
 
   const parametros = new URLSearchParams(
     window.location.hash.substring(1)
@@ -160,18 +165,27 @@
   let foto = null;
   let enviando = false;
   let tentativa = 0;
+  let temporizador = null;
 
   async function ativarCamera() {
+
+    if (enviando) return;
 
     desligarCamera();
 
     const atual = ++tentativa;
 
     foto = null;
-    ativar.disabled = true;
-    refazer.disabled = true;
-    capturar.disabled = true;
+
+    ativar.hidden = true;
+    refazer.hidden = true;
     confirmar.hidden = true;
+
+    capturar.hidden = false;
+    capturar.disabled = true;
+
+    video.hidden = false;
+    canvas.hidden = true;
 
     status.textContent = 'Ativando câmera...';
 
@@ -194,33 +208,32 @@
       stream = novaCamera;
       video.srcObject = stream;
 
-      video.hidden = false;
-      canvas.hidden = true;
-
       await video.play();
 
-      ativar.hidden = true;
-      refazer.hidden = true;
+      if (atual !== tentativa) return;
+
       capturar.disabled = false;
 
-      status.textContent = 'Câmera ativada.';
+      status.textContent =
+        'Posicione o aluno e capture a fotografia.';
 
     } catch (erro) {
+
+      if (atual !== tentativa) return;
 
       desligarCamera();
 
       ativar.hidden = false;
       ativar.disabled = false;
-      refazer.disabled = false;
 
       status.textContent =
-        'Erro ao acessar a câmera: ' + erro.message;
+        'Não foi possível ativar a câmera: ' + erro.message;
     }
   }
 
   function capturarFoto() {
 
-    if (!stream || !video.videoWidth) return;
+    if (!stream || !video.videoWidth || enviando) return;
 
     const escala = Math.min(
       400 / video.videoWidth,
@@ -247,7 +260,7 @@
 
     desligarCamera();
 
-    capturar.disabled = true;
+    capturar.hidden = true;
     refazer.hidden = false;
     refazer.disabled = false;
 
@@ -255,7 +268,7 @@
     confirmar.disabled = false;
 
     status.textContent =
-      'Fotografia capturada. Confira e confirme.';
+      'Confira a fotografia antes de inserir.';
   }
 
   function confirmarFoto() {
@@ -269,8 +282,12 @@
     }
 
     enviando = true;
+
     confirmar.disabled = true;
     refazer.disabled = true;
+    cancelarBotao.disabled = true;
+
+    status.textContent = 'Inserindo fotografia na planilha...';
 
     window.opener.postMessage({
       tipo: 'FOTO_CAA',
@@ -278,19 +295,16 @@
       foto: foto
     }, origem);
 
-    status.textContent =
-      'Aguardando confirmação da planilha...';
+    clearTimeout(temporizador);
 
-    setTimeout(function () {
+    temporizador = setTimeout(function () {
+
       if (enviando) {
-        enviando = false;
-        confirmar.disabled = false;
-        refazer.disabled = false;
-
         status.textContent =
-          'Sem resposta. Tente novamente ou use a opção por arquivo.';
+          'A gravação está demorando. Confira a janela da planilha antes de tentar novamente.';
       }
-    }, 8000);
+
+    }, 20000);
   }
 
   window.addEventListener('message', function (evento) {
@@ -303,7 +317,9 @@
       evento.data.sessao !== sessao
     ) return;
 
-    if (evento.data.tipo === 'FOTO_RECEBIDA') {
+    if (evento.data.tipo === 'FOTO_GRAVADA') {
+
+      clearTimeout(temporizador);
 
       enviando = false;
       foto = null;
@@ -313,9 +329,28 @@
       );
 
       status.textContent =
-        'Fotografia recebida pela janela da planilha.';
+        'Fotografia inserida com sucesso!';
+
+      window.opener.postMessage({
+        tipo: 'GRAVACAO_CONFIRMADA',
+        sessao: sessao
+      }, origem);
 
       window.close();
+    }
+
+    if (evento.data.tipo === 'ERRO_GRAVACAO') {
+
+      clearTimeout(temporizador);
+
+      enviando = false;
+
+      confirmar.disabled = false;
+      refazer.disabled = false;
+      cancelarBotao.disabled = false;
+
+      status.textContent =
+        'Erro: ' + evento.data.mensagem;
     }
   });
 
@@ -331,8 +366,11 @@
 
   function cancelar() {
 
+    if (enviando) return;
+
     tentativa++;
     desligarCamera();
+
     foto = null;
 
     canvas.getContext('2d').clearRect(
@@ -340,19 +378,21 @@
     );
 
     window.close();
-
-    canvas.hidden = true;
-    video.hidden = false;
-    ativar.hidden = false;
-    ativar.disabled = false;
-    capturar.disabled = true;
-    confirmar.hidden = true;
-    refazer.hidden = true;
-
-    status.textContent = 'Captura cancelada.';
   }
 
   window.addEventListener('pagehide', desligarCamera);
+
+  window.addEventListener('load', function () {
+
+    if (window.opener && origemValida && sessao) {
+      ativarCamera();
+    } else {
+      status.textContent =
+        'Abra a câmera pelo menu CAA da planilha.';
+
+      capturar.hidden = true;
+    }
+  });
 
 </script>
 
