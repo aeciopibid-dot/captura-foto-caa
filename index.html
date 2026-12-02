@@ -1,0 +1,275 @@
+
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Captura de fotografia - CAA</title>
+
+<style>
+  * {
+    box-sizing: border-box;
+  }
+
+  body {
+    font-family: Arial, sans-serif;
+    background: #f0f3f5;
+    margin: 0;
+    padding: 25px;
+    color: #263238;
+  }
+
+  .container {
+    max-width: 650px;
+    margin: auto;
+    background: white;
+    border-radius: 14px;
+    padding: 25px;
+    text-align: center;
+    box-shadow: 0 4px 20px #00000012;
+  }
+
+  h1 {
+    font-size: 23px;
+    color: #176b45;
+    margin-bottom: 8px;
+  }
+
+  .subtitulo {
+    color: #68747c;
+    font-size: 14px;
+    margin-bottom: 25px;
+  }
+
+  video, canvas {
+    width: 100%;
+    max-width: 480px;
+    border-radius: 10px;
+    background: #222;
+  }
+
+  video {
+    min-height: 200px;
+  }
+
+  .botoes {
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 20px;
+  }
+
+  button {
+    border: none;
+    border-radius: 7px;
+    padding: 13px 20px;
+    background: #176b45;
+    color: white;
+    font-size: 14px;
+    cursor: pointer;
+  }
+
+  button:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+
+  .secundario {
+    background: #68747c;
+  }
+
+  #status {
+    margin-top: 20px;
+    font-size: 14px;
+  }
+
+  .rodape {
+    margin-top: 25px;
+    font-size: 12px;
+    color: #68747c;
+  }
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+  <h1>Captura de fotografia</h1>
+
+  <div class="subtitulo">
+    IFPB - Campus Campina Grande<br>
+    CAA | COPED
+  </div>
+
+  <video id="video" autoplay playsinline muted></video>
+
+  <canvas id="canvas" hidden></canvas>
+
+  <div class="botoes">
+
+    <button id="ativar" onclick="ativarCamera()">
+      Ativar câmera
+    </button>
+
+    <button id="capturar" onclick="capturarFoto()" disabled>
+      Capturar foto
+    </button>
+
+    <button id="refazer" onclick="ativarCamera()" hidden>
+      Refazer foto
+    </button>
+
+    <button class="secundario" onclick="cancelar()">
+      Cancelar
+    </button>
+
+  </div>
+
+  <div id="status">
+    Aguardando ativação da câmera.
+  </div>
+
+  <div class="rodape">
+    Sistema de Liberações - Portaria<br>
+    Ambiente de teste
+  </div>
+
+</div>
+
+<script>
+
+  const video = document.getElementById('video');
+  const canvas = document.getElementById('canvas');
+  const status = document.getElementById('status');
+
+  const ativar = document.getElementById('ativar');
+  const capturar = document.getElementById('capturar');
+  const refazer = document.getElementById('refazer');
+
+  let stream = null;
+  let foto = null;
+
+  async function ativarCamera() {
+
+    desligarCamera();
+
+    foto = null;
+    ativar.disabled = true;
+    refazer.disabled = true;
+    capturar.disabled = true;
+
+    status.textContent = 'Ativando câmera...';
+
+    try {
+
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: {
+          width: { ideal: 640 },
+          height: { ideal: 480 }
+        },
+        audio: false
+      });
+
+      video.srcObject = stream;
+
+      video.hidden = false;
+      canvas.hidden = true;
+
+      await video.play();
+
+      ativar.hidden = true;
+      refazer.hidden = true;
+      capturar.disabled = false;
+
+      status.textContent = 'Câmera ativada.';
+
+    } catch (erro) {
+
+      desligarCamera();
+
+      ativar.hidden = false;
+      ativar.disabled = false;
+      refazer.disabled = false;
+
+      status.textContent =
+        'Erro ao acessar a câmera: ' + erro.message;
+
+    }
+  }
+
+  function capturarFoto() {
+
+    if (!stream || !video.videoWidth) return;
+
+    const escala = Math.min(
+      400 / video.videoWidth,
+      400 / video.videoHeight,
+      1
+    );
+
+    canvas.width = Math.round(video.videoWidth * escala);
+    canvas.height = Math.round(video.videoHeight * escala);
+
+    canvas.getContext('2d').drawImage(
+      video,
+      0,
+      0,
+      canvas.width,
+      canvas.height
+    );
+
+    foto = canvas.toDataURL('image/jpeg', 0.8);
+
+    canvas.hidden = false;
+    video.hidden = true;
+
+    desligarCamera();
+
+    capturar.disabled = true;
+    refazer.hidden = false;
+    refazer.disabled = false;
+
+    status.textContent =
+      'Fotografia capturada com sucesso. Nenhum arquivo foi enviado.';
+  }
+
+  function desligarCamera() {
+
+    if (stream) {
+      stream.getTracks().forEach(track => track.stop());
+      stream = null;
+    }
+
+    video.srcObject = null;
+  }
+
+  function cancelar() {
+
+    desligarCamera();
+
+    foto = null;
+
+    canvas.getContext('2d').clearRect(
+      0, 0, canvas.width, canvas.height
+    );
+
+    canvas.hidden = true;
+    video.hidden = false;
+
+    ativar.hidden = false;
+    ativar.disabled = false;
+
+    capturar.disabled = true;
+    refazer.hidden = true;
+
+    status.textContent = 'Captura cancelada.';
+  }
+
+  window.addEventListener('pagehide', desligarCamera);
+
+</script>
+
+</body>
+</html>
